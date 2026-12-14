@@ -1,0 +1,35 @@
+{
+  "n_samples": 12000,
+  "n_train": 7200,
+  "n_calib": 2400,
+  "n_test": 2400,
+  "feature_columns": [
+    "amount_try",
+    "tx_count_1h",
+    "tx_count_24h",
+    "avg_amount_30d",
+    "amount_ratio_30d",
+    "hour_of_day",
+    "is_international",
+    "device_change_flag",
+    "ip_risk_score",
+    "merchant_risk_score",
+    "card_age_days",
+    "distance_from_home_km"
+  ],
+  "target_column": "is_fraud",
+  "calib_metrics": {
+    "roc_auc": 0.7285458000088375,
+    "pr_auc": 0.30527037379040806,
+    "brier_score": 0.089382681042697,
+    "ece": 0.028539858797999394,
+    "base_rate": 0.11041666666666666
+  },
+  "test_metrics": {
+    "roc_auc": 0.7403888403140547,
+    "pr_auc": 0.42527057148185154,
+    "brier_score": 0.14987107032271027,
+    "ece": 0.10611996864996072,
+    "base_rate": 0.19416666666666665
+  }
+}
