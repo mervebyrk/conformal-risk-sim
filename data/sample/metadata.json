@@ -1,4 +1,8 @@
 {
+  "dataset_key": "synthetic_drift",
+  "dataset_name": "90 Günlük Fintek Concept Drift Senaryosu (Sentetik)",
+  "currency": "TL",
+  "time_unit_label": "Test Günü",
   "n_samples": 12000,
   "n_train": 7200,
   "n_calib": 2400,

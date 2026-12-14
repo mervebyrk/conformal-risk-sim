@@ -126,3 +126,48 @@ def test_build_rationale_card_returns_top_3() -> None:
     assert card[0].direction == "risk_artirici"
     assert card[2].feature == "card_age_days"
     assert card[2].direction == "risk_azaltici"
+
+
+def test_real_ulb_creditcard_artifacts_end_to_end() -> None:
+    """Verify real ULB European Credit Card Fraud benchmark (284,807 tx, OpenML 1597)."""
+    from risk_sim.data.real_loader import ULB_FEATURE_LABELS_TR
+    from risk_sim.pipeline import load_dataset_artifacts
+
+    calib_df, test_df, shap_df, top_features_df, meta = load_dataset_artifacts("real_creditcard")
+    assert meta["n_samples"] == 284_807
+    assert meta["test_metrics"]["roc_auc"] > 0.95
+    assert top_features_df is not None
+
+    cp = SplitConformalClassifier(class_conditional=True).fit(
+        calib_df[TARGET_COLUMN].to_numpy(), calib_df["p_fraud"].to_numpy()
+    )
+    res = cp.predict_sets(test_df["p_fraud"].to_numpy(), alpha=0.12, alpha_0=0.0003)
+
+    params = CostParameters(
+        fraud_loss_try=1_500.0,
+        false_positive_cost_try=120.0,
+        review_cost_try=15.0,
+        analyst_accuracy=0.94,
+    )
+    breakdowns, _ = compare_strategies(
+        y_true=test_df[TARGET_COLUMN].to_numpy(),
+        p_fraud=test_df["p_fraud"].to_numpy(),
+        prediction_sets=res.prediction_sets,
+        day_indices=test_df["day_index"].to_numpy(),
+        params=params,
+        daily_capacity=40,
+    )
+    classic_bd, opt_bd, hitl_bd = breakdowns
+    assert hitl_bd.total_cost_try < classic_bd.total_cost_try
+    assert hitl_bd.total_cost_try < opt_bd.total_cost_try
+    assert hitl_bd.fraud_capture_rate > classic_bd.fraud_capture_rate
+
+    # Verify SHAP rationale card builds cleanly on a real ULB transaction
+    card = build_rationale_card(
+        top_features_df.iloc[0],
+        shap_df.iloc[0],
+        top_k=3,
+        feature_columns=meta["feature_columns"],
+        feature_labels=ULB_FEATURE_LABELS_TR,
+    )
+    assert len(card) == 3

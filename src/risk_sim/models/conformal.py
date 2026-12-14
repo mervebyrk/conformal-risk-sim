@@ -8,15 +8,19 @@ from typing import Optional
 import numpy as np
 
 
-def _conformal_quantile(scores: np.ndarray, alpha: float) -> float:
+def _conformal_quantile(scores: np.ndarray, alpha: float, is_sorted: bool = False) -> float:
     """Finite-sample conformal quantile ceil((n + 1)(1 - alpha)) / n."""
     n = len(scores)
     if n == 0:
         return 1.0
     if alpha <= 0.0:
-        return float(np.max(scores))
+        return float(scores[-1] if is_sorted else np.max(scores))
     if alpha >= 1.0:
         return 0.0
+    if is_sorted:
+        rank = int(np.ceil((n + 1) * (1.0 - alpha)))
+        idx = min(n - 1, max(0, rank - 1))
+        return float(scores[idx])
     level = min(1.0, np.ceil((n + 1) * (1.0 - alpha)) / n)
     return float(np.quantile(scores, level, method="higher"))
 
@@ -90,21 +94,33 @@ class SplitConformalClassifier:
         self._scores_1 = np.sort(scores[y == 1])
         return self
 
-    def quantiles(self, alpha: float) -> tuple[float, float]:
-        """Return (q0, q1) nonconformity thresholds for miscoverage level ``alpha``."""
+    def quantiles(self, alpha: float, alpha_0: Optional[float] = None) -> tuple[float, float]:
+        """Return (q0, q1) nonconformity thresholds for miscoverage levels.
+
+        When ``class_conditional=True``, ``alpha_0`` controls the legitimate-class
+        false auto-block rate P(0 not in C(X) | Y=0) <= alpha_0, while ``alpha``
+        controls the fraud-class miss rate P(1 not in C(X) | Y=1) <= alpha.
+        Defaults to symmetric ``alpha_0 = alpha`` when omitted.
+        """
         if self._scores_all is None or self._scores_0 is None or self._scores_1 is None:
             raise RuntimeError("SplitConformalClassifier must be fitted before calling quantiles().")
         if self.class_conditional:
-            q0 = _conformal_quantile(self._scores_0, alpha)
-            q1 = _conformal_quantile(self._scores_1, alpha)
+            a0 = alpha if alpha_0 is None else alpha_0
+            q0 = _conformal_quantile(self._scores_0, a0, is_sorted=True)
+            q1 = _conformal_quantile(self._scores_1, alpha, is_sorted=True)
             return q0, q1
-        q = _conformal_quantile(self._scores_all, alpha)
+        q = _conformal_quantile(self._scores_all, alpha, is_sorted=True)
         return q, q
 
-    def predict_sets(self, p_test: np.ndarray, alpha: float = 0.10) -> ConformalPredictionResult:
+    def predict_sets(
+        self,
+        p_test: np.ndarray,
+        alpha: float = 0.10,
+        alpha_0: Optional[float] = None,
+    ) -> ConformalPredictionResult:
         """Produce 3-zone conformal prediction sets for probabilities ``p_test``."""
         p1 = np.clip(np.asarray(p_test, dtype=float), 0.0, 1.0)
-        q0, q1 = self.quantiles(alpha)
+        q0, q1 = self.quantiles(alpha, alpha_0=alpha_0)
 
         # s(x, 0) = p1 <= q0  |  s(x, 1) = 1 - p1 <= q1
         include_0 = p1 <= q0

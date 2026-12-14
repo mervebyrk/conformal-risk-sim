@@ -64,3 +64,12 @@ def test_source_code_no_static_leakage() -> None:
     src_dir = REPO_ROOT / "src" / "risk_sim"
     for py_file in sorted(src_dir.rglob("*.py")):
         assert_no_code_leakage(str(py_file))
+
+
+def test_real_ulb_artifacts_temporal_integrity() -> None:
+    """Verify strict chronological separation and zero ID overlap on real ULB artifacts."""
+    from risk_sim.pipeline import load_dataset_artifacts
+
+    calib_df, test_df, _, _, _ = load_dataset_artifacts("real_creditcard")
+    assert calib_df[TIME_COLUMN].max() < test_df[TIME_COLUMN].min()
+    assert set(calib_df["transaction_id"]).isdisjoint(set(test_df["transaction_id"]))
